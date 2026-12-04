@@ -94,10 +94,15 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           # Tolerate stray spaces, tabs and line breaks from copy and paste
-          printf '%s' "$SIGNING_KEY" | tr -d ' \t\r\n' | base64 --decode > "$GITHUB_WORKSPACE/key.jks" \
-            || { echo "SIGNING_KEY is not valid base64. Re-copy SIGNING_KEY.txt into the secret."; exit 1; }
-          keytool -list -keystore "$GITHUB_WORKSPACE/key.jks" -storepass "$KEY_STORE_PASSWORD" -alias "$ALIAS" > /dev/null 2>&1 \
-            || { echo "Keystore opened badly: check that SIGNING_KEY, KEY_STORE_PASSWORD and ALIAS match."; exit 1; }
+          CLEAN=$(printf '%s' "$SIGNING_KEY" | tr -d ' \t\r\n')
+          DIAG="lengths: SIGNING_KEY=${#CLEAN} (expected 5752), KEY_STORE_PASSWORD=${#KEY_STORE_PASSWORD}, KEY_PASSWORD=${#KEY_PASSWORD}, ALIAS=${#ALIAS}"
+          if ! printf '%s' "$CLEAN" | base64 --decode > "$GITHUB_WORKSPACE/key.jks" 2>/tmp/b64.err; then
+            echo "::error::SIGNING_KEY is not valid base64. $DIAG"; exit 1
+          fi
+          if ! OUT=$(keytool -list -keystore "$GITHUB_WORKSPACE/key.jks" -storepass "$KEY_STORE_PASSWORD" -alias "$ALIAS" 2>&1); then
+            MSG=$(printf '%s' "$OUT" | tr '\n' ' ' | sed "s|$KEY_STORE_PASSWORD|***|g" | cut -c1-300)
+            echo "::error::keytool could not open the keystore. $DIAG. keytool said: $MSG"; exit 1
+          fi
           {
             echo "storePassword=$KEY_STORE_PASSWORD"
             echo "keyAlias=$ALIAS"

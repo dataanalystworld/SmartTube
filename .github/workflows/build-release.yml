@@ -93,7 +93,11 @@ jobs:
           ALIAS: ${{ secrets.ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "$SIGNING_KEY" | base64 --decode > "$GITHUB_WORKSPACE/key.jks"
+          # Tolerate stray spaces, tabs and line breaks from copy and paste
+          printf '%s' "$SIGNING_KEY" | tr -d ' \t\r\n' | base64 --decode > "$GITHUB_WORKSPACE/key.jks" \
+            || { echo "SIGNING_KEY is not valid base64. Re-copy SIGNING_KEY.txt into the secret."; exit 1; }
+          keytool -list -keystore "$GITHUB_WORKSPACE/key.jks" -storepass "$KEY_STORE_PASSWORD" -alias "$ALIAS" > /dev/null 2>&1 \
+            || { echo "Keystore opened badly: check that SIGNING_KEY, KEY_STORE_PASSWORD and ALIAS match."; exit 1; }
           {
             echo "storePassword=$KEY_STORE_PASSWORD"
             echo "keyAlias=$ALIAS"

@@ -77,6 +77,19 @@ jobs:
           ref: ${{ steps.up.outputs.tag }}
           submodules: recursive
 
+      # The only change to upstream code: the in-app updater must read OUR
+      # releases. Upstream's APKs are signed with another key and cannot be
+      # installed over our build.
+      - name: Point the in-app updater at this repository
+        if: steps.have.outputs.skip != 'true'
+        run: |
+          XML=common/src/ststable/res/values/update_urls.xml
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/update.json"
+          sed -i "s|<item>.*</item>|<item>${URL}</item>|" "$XML"
+          if ! grep -qF "<item>${URL}</item>" "$XML"; then
+            echo "::error::Could not set the update address in $XML. Upstream may have changed this file."; exit 1
+          fi
+
       - name: Set up JDK 17
         if: steps.have.outputs.skip != 'true'
         uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
@@ -118,6 +131,8 @@ jobs:
 
       - name: Collect APKs
         if: steps.have.outputs.skip != 'true'
+        env:
+          TAG: ${{ steps.up.outputs.tag }}
         run: |
           OUT=smarttubetv/build/outputs/apk/ststable/release
           ls -l "$OUT"
@@ -125,6 +140,21 @@ jobs:
           cp "$OUT"/*_armeabi-v7a.apk "dist/${APK_NAME}"
           cp "$OUT"/*_universal.apk "dist/SmartTube-universal.apk"
           ( cd dist && sha256sum *.apk > SHA256SUMS.txt )
+
+          # The file the app reads to find updates. It offers an update when
+          # versionCode is higher than the installed one.
+          CODE=$(grep -E '^\s*versionCode\s+[0-9]+' smarttubetv/build.gradle | head -n1 | grep -oE '[0-9]+')
+          if [ -z "$CODE" ]; then echo "::error::No versionCode in smarttubetv/build.gradle"; exit 1; fi
+          jq -n --arg version "$TAG" --argjson code "$CODE" --arg apk "$APK_NAME" \
+            --arg base "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${TAG}" \
+            '{
+              package: {
+                downloadUrlList: ["\($base)/SmartTube-universal.apk"],
+                "downloadUrlList_armeabi-v7a": ["\($base)/\($apk)"]
+              },
+              ($version): {versionCode: $code, changelog: ["SmartTube \($version)"]}
+            }' > dist/update.json
+          cat dist/update.json
 
       - name: Publish release
         if: steps.have.outputs.skip != 'true'

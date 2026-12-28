@@ -1,6 +1,7 @@
 # Fire Stick build of SmartTube
 
-This fork does not change SmartTube's code. A GitHub Actions workflow
+This fork changes one thing in SmartTube: the in-app updater reads this
+repository's releases instead of the author's. A GitHub Actions workflow
 (`.github/workflows/build-release.yml`) checks every day for the newest
 upstream version of [yuliskov/SmartTube](https://github.com/yuliskov/SmartTube)
 (MIT licence), builds it, signs it with this repository's own key and publishes
@@ -15,8 +16,10 @@ it under **Releases**.
    `https://github.com/dataanalystworld/SmartTube/releases/latest/download/SmartTube-fire-stick.apk`
 4. Install the APK, then delete the file.
 
-To update, repeat step 3. The APK is signed with the same key every time, so it
-installs over the old version and keeps your settings.
+After that, the app offers new releases itself (to check now, use the update
+button in the app's About settings). If it does not, repeat step 3. The APK is
+signed with the same key every time, so it installs over the old version and
+keeps your settings.
 
 ## Notes
 
